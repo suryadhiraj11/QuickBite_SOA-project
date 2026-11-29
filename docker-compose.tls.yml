@@ -1,0 +1,30 @@
+services:
+  frontend:
+    ports: !reset []
+
+  tls:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "80:80"
+      - "443:443"
+    networks: [edge]
+    environment:
+      QUICKBITE_DOMAIN: ${QUICKBITE_DOMAIN:?Set QUICKBITE_DOMAIN to the public DNS name}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls-data:/data
+      - tls-config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  tls-data:
+  tls-config:

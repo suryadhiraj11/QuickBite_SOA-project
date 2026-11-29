@@ -4,11 +4,15 @@ import com.quickbite.auth.dto.AuthResponse;
 import com.quickbite.auth.dto.LoginRequest;
 import com.quickbite.auth.dto.RegisterRequest;
 import com.quickbite.auth.entity.User;
+import com.quickbite.auth.entity.Role;
 import com.quickbite.auth.repository.UserRepository;
 import com.quickbite.auth.security.JwtService;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthService {
@@ -16,18 +20,25 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final boolean allowAdminRegistration;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService) {
+            JwtService jwtService,
+            @Value("${quickbite.auth.allow-admin-registration:true}") boolean allowAdminRegistration) {
 
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.allowAdminRegistration = allowAdminRegistration;
     }
 
     public String register(RegisterRequest request) {
+
+        if (!allowAdminRegistration && request.getRole() == Role.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Public administrator registration is disabled");
+        }
 
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new RuntimeException("Email already registered");

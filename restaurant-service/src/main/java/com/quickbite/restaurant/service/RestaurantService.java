@@ -27,6 +27,7 @@ public class RestaurantService {
         restaurant.setLocation(request.getLocation());
         restaurant.setAddress(request.getAddress());
         restaurant.setPhone(request.getPhone());
+        restaurant.setImageUrl(request.getImageUrl());
 
         restaurant.setOwnerEmail(ownerEmail);
 
@@ -53,6 +54,9 @@ public class RestaurantService {
         restaurant.setLocation(request.getLocation());
         restaurant.setAddress(request.getAddress());
         restaurant.setPhone(request.getPhone());
+        if (request.getImageUrl() != null) {
+            restaurant.setImageUrl(request.getImageUrl());
+        }
 
         return repository.save(restaurant);
     }

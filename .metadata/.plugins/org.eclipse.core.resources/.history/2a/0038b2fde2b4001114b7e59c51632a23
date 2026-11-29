@@ -1,5 +1,0 @@
-package com.quickbite.auth.config;
-
-public class SecurityConfig {
-
-}

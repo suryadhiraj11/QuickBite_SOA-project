@@ -1,5 +1,0 @@
-package com.quickbite.payment.entity;
-
-public class PaymentStatus {
-
-}

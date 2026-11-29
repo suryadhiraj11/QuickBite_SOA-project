@@ -1,5 +1,0 @@
-package com.quickbite.auth.security;
-
-public class JwtService {
-
-}

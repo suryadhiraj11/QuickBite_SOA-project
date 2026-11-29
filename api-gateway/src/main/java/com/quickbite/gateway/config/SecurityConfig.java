@@ -22,6 +22,7 @@ public class SecurityConfig {
                                 "/api/auth/login"
                         ).permitAll()
 
+                        .pathMatchers("/actuator/health").permitAll()
                         .anyExchange().authenticated()
                 )
 

@@ -1,7 +1,7 @@
 package com.quickbite.restaurant.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 public class RestaurantRequest {
 
@@ -16,6 +16,8 @@ public class RestaurantRequest {
     private String address;
 
     private String phone;
+    @Size(max = 2048)
+    private String imageUrl;
 
     
 
@@ -57,6 +59,14 @@ public class RestaurantRequest {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
     }
 
     

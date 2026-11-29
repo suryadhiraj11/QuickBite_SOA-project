@@ -38,6 +38,7 @@ public class SecurityConfig {
                     "/api/auth/login"
                 ).permitAll()
 
+                .requestMatchers("/actuator/health").permitAll()
                 .anyRequest().authenticated()
             );
 

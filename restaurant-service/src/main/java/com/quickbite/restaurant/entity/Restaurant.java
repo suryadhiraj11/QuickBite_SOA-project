@@ -23,6 +23,9 @@ public class Restaurant {
 
     private String phone;
 
+    @Column(length = 2048)
+    private String imageUrl;
+
     @Column(nullable = false)
     private String ownerEmail;
 
@@ -84,6 +87,14 @@ public class Restaurant {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
     }
 
     public String getOwnerEmail() {

@@ -37,6 +37,7 @@ public class SecurityConfig {
                                 "/api/restaurants/*/categories"
                         ).authenticated()
 
+                        .requestMatchers("/actuator/health").permitAll()
                         .anyRequest().authenticated()
                 )
 

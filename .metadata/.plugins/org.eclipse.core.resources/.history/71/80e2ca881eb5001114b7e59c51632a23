@@ -1,5 +1,0 @@
-package com.quickbite.order.dto;
-
-public class UpdateOrderStatusRequest {
-
-}

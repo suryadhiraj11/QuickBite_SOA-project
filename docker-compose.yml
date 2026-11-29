@@ -1,0 +1,211 @@
+name: quickbite
+
+x-runtime: &runtime
+  restart: unless-stopped
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-java: &java
+  <<: *runtime
+  networks: [backend]
+  mem_limit: 640m
+  healthcheck:
+    test: [CMD, curl, --fail, --silent, --max-time, "4", "http://127.0.0.1:9090/actuator/health"]
+    interval: 10s
+    timeout: 5s
+    retries: 8
+    start_period: 75s
+
+x-java-env: &java-env
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=55 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+  EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+  EUREKA_INSTANCE_LEASERENEWALINTERVALINSECONDS: "10"
+  EUREKA_INSTANCE_LEASEEXPIRATIONDURATIONINSECONDS: "30"
+  EUREKA_CLIENT_REGISTRYFETCHINTERVALSECONDS: "5"
+  EUREKA_CLIENT_INITIALINSTANCEINFOREPLICATIONINTERVALSECONDS: "5"
+  MANAGEMENT_SERVER_PORT: "9090"
+  MANAGEMENT_SERVER_ADDRESS: 127.0.0.1
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+  MANAGEMENT_ENDPOINT_HEALTH_SHOWDETAILS: never
+
+x-app-env: &app-env
+  <<: *java-env
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+  SPRING_JPA_SHOWSQL: "false"
+  SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "5"
+
+x-db-deps: &db-deps
+  postgres:
+    condition: service_healthy
+  eureka-server:
+    condition: service_healthy
+
+services:
+  frontend:
+    <<: *runtime
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_STOREFRONT_OWNER_EMAIL: ${VITE_STOREFRONT_OWNER_EMAIL:-}
+    mem_limit: 96m
+    ports:
+      - "${QUICKBITE_BIND_ADDRESS:-127.0.0.1}:${QUICKBITE_HTTP_PORT:-8088}:8080"
+    networks: [edge]
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+  eureka-server:
+    <<: *java
+    build:
+      context: .
+      dockerfile: eureka-server/Dockerfile
+    mem_limit: 512m
+    environment:
+      <<: *java-env
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "4", "http://127.0.0.1:8761/eureka/apps"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 75s
+
+  api-gateway:
+    <<: *java
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    networks: [edge, backend]
+    environment:
+      <<: *app-env
+      SPRING_CLOUD_GATEWAY_SERVER_WEBFLUX_DISCOVERY_LOCATOR_ENABLED: "false"
+      SPRING_CLOUD_LOADBALANCER_CACHE_TTL: 5s
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      restaurant-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+
+  auth-service:
+    <<: *java
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    environment:
+      <<: *app-env
+      QUICKBITE_AUTH_ALLOW_ADMIN_REGISTRATION: "false"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/quickbite_auth
+      SPRING_DATASOURCE_USERNAME: quickbite_auth
+      SPRING_DATASOURCE_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in .env}
+    depends_on: *db-deps
+
+  restaurant-service:
+    <<: *java
+    build:
+      context: .
+      dockerfile: restaurant-service/Dockerfile
+    environment:
+      <<: *app-env
+      EUREKA_INSTANCE_HOSTNAME: "$${HOSTNAME}"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/quickbite_restaurant
+      SPRING_DATASOURCE_USERNAME: quickbite_restaurant
+      SPRING_DATASOURCE_PASSWORD: ${RESTAURANT_DB_PASSWORD:?Set RESTAURANT_DB_PASSWORD in .env}
+    depends_on: *db-deps
+
+  order-service:
+    <<: *java
+    build:
+      context: .
+      dockerfile: order-service/Dockerfile
+    environment:
+      <<: *app-env
+      EUREKA_INSTANCE_HOSTNAME: "$${HOSTNAME}"
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in .env}
+      SPRING_CLOUD_LOADBALANCER_CACHE_TTL: 5s
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/quickbite_order
+      SPRING_DATASOURCE_USERNAME: quickbite_order
+      SPRING_DATASOURCE_PASSWORD: ${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD in .env}
+    depends_on:
+      <<: *db-deps
+      restaurant-service:
+        condition: service_healthy
+
+  notification-service:
+    <<: *java
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    environment:
+      <<: *app-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/quickbite_notification
+      SPRING_DATASOURCE_USERNAME: quickbite_notification
+      SPRING_DATASOURCE_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
+    depends_on: *db-deps
+
+  payment-service:
+    <<: *java
+    profiles: [payment]
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
+    environment:
+      <<: *app-env
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in .env}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/quickbite_payment
+      SPRING_DATASOURCE_USERNAME: quickbite_payment
+      SPRING_DATASOURCE_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}
+    depends_on:
+      <<: *db-deps
+      order-service:
+        condition: service_healthy
+
+  postgres:
+    <<: *runtime
+    image: postgres:17-bookworm
+    mem_limit: 512m
+    networks: [backend]
+    environment:
+      POSTGRES_USER: quickbite_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in .env}
+      RESTAURANT_DB_PASSWORD: ${RESTAURANT_DB_PASSWORD:?Set RESTAURANT_DB_PASSWORD in .env}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD in .env}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres/10-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d postgres']
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 25s
+
+networks:
+  edge:
+  backend:
+    internal: true
+
+volumes:
+  postgres-data:
