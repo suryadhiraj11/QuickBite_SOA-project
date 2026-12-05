@@ -41,7 +41,7 @@ public class AuthService {
         }
 
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already registered");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered. Sign in or use a different email.");
         }
 
         User user = new User();
@@ -66,18 +66,18 @@ public class AuthService {
         User user = userRepository
                 .findByEmail(request.getEmail())
                 .orElseThrow(
-                        () -> new RuntimeException("Invalid email or password")
+                        () -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.")
                 );
 
         if (!user.isEnabled()) {
-            throw new RuntimeException("Account is disabled");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
 
         if (!passwordEncoder.matches(
                 request.getPassword(),
                 user.getPassword())) {
 
-            throw new RuntimeException("Invalid email or password");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
 
         String token = jwtService.generateToken(
